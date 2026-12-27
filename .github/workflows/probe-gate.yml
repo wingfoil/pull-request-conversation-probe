@@ -1,0 +1,11 @@
+name: probe-gate
+on:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo "gate; ref $GITHUB_REF; actor $GITHUB_ACTOR"

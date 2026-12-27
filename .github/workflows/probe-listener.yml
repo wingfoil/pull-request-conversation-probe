@@ -1,0 +1,73 @@
+name: probe-listener
+on:
+  issue_comment:
+    types: [created]
+  workflow_run:
+    workflows: [probe-review, probe-gate]
+    types: [completed]
+permissions: {}
+jobs:
+  filter:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      pr: ${{ steps.read.outputs.pr }}
+      word: ${{ steps.read.outputs.word }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: read
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          AUTHOR: ${{ github.event.comment.user.id }}
+          NUMBER: ${{ github.event.issue.number }}
+          BODY: ${{ github.event.comment.body }}
+          COMMENT: ${{ github.event.comment.id }}
+          TITLE: ${{ github.event.workflow_run.display_title }}
+          PULLS: ${{ toJSON(github.event.workflow_run.pull_requests) }}
+          HEAD_REPO: ${{ github.event.workflow_run.head_repository.full_name }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          echo "event $EVENT; ref $GITHUB_REF; sha $GITHUB_SHA; attempt $ATTEMPT"
+          if [ "$EVENT" = issue_comment ]; then
+            echo "event text: $BODY"
+            echo "forge text: $(gh api "repos/$GITHUB_REPOSITORY/issues/comments/$COMMENT" --jq .body)"
+            if ! jq -e --argjson id "$AUTHOR" '.members[] | select(.id == $id)' \
+              .github/wingfoil-members.json > /dev/null; then echo "dropped: $AUTHOR"; exit 0; fi
+            echo "pr=$NUMBER" >> "$GITHUB_OUTPUT"
+            echo "word=$(printf '%s' "$BODY" | head -n 1 | tr -cd 'a-z')" >> "$GITHUB_OUTPUT"
+          else
+            echo "title: $TITLE"
+            echo "head: $HEAD_REPO $HEAD_SHA"
+            echo "pull_requests: $(printf '%s' "$PULLS" | jq -c '[.[].number]')"
+          fi
+  handle:
+    needs: filter
+    if: needs.filter.outputs.pr != ''
+    concurrency:
+      group: probe-${{ needs.filter.outputs.pr }}
+      queue: max
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    uses: ./.github/workflows/probe-jobs.yml
+    with:
+      pr: ${{ needs.filter.outputs.pr }}
+      word: ${{ needs.filter.outputs.word }}
+    secrets:
+      PROBE_SECRET: ${{ secrets.PROBE_SECRET }}
+  unpassed:
+    needs: filter
+    if: needs.filter.outputs.word == 'unpassed'
+    permissions:
+      contents: write
+    uses: ./.github/workflows/probe-jobs.yml
+    with:
+      pr: ${{ needs.filter.outputs.pr }}
+      word: unpassed

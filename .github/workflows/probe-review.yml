@@ -1,0 +1,12 @@
+name: probe-review
+run-name: "review pr=${{ github.event.pull_request.number }} id=${{ github.event.review.id }}"
+on:
+  pull_request_review:
+    types: [submitted]
+permissions: {}
+jobs:
+  end:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo "file of main; ref $GITHUB_REF"

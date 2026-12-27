@@ -1,0 +1,66 @@
+name: probe-jobs
+on:
+  workflow_call:
+    inputs:
+      pr: { type: string, required: true }
+      word: { type: string, required: true }
+    secrets:
+      PROBE_SECRET: { required: false }
+permissions: {}
+jobs:
+  receive:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: probe-forge
+    outputs:
+      stamp: ${{ steps.mark.outputs.stamp }}
+    steps:
+      - id: mark
+        env:
+          VALUE: ${{ secrets.PROBE_SECRET }}
+          WORD: ${{ inputs.word }}
+        run: |
+          echo "receive $WORD start $(date -u +%T); secret of ${#VALUE} characters"
+          echo "stamp=$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+          [ -n "$VALUE" ] || { echo "the secret is missing"; exit 1; }
+  run:
+    needs: receive
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: probe-agent
+    steps:
+      - env:
+          VALUE: ${{ secrets.PROBE_SECRET }}
+          WORD: ${{ inputs.word }}
+          STAMP: ${{ needs.receive.outputs.stamp }}
+          ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          echo "run $WORD start $(date -u +%T); secret of ${#VALUE} characters; receive's $STAMP"
+          echo "attempt $ATTEMPT"
+          if [ "$WORD" = slow ]; then sleep 60; fi
+          if [ "$WORD" = fail ]; then exit 1; fi
+  publish:
+    needs: [receive, run]
+    if: always() && needs.receive.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: probe-forge
+    permissions:
+      contents: write
+    steps:
+      - if: inputs.word == 'pushdefault'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: probe/push
+      - env:
+          WORD: ${{ inputs.word }}
+          RESULT: ${{ needs.run.result }}
+          ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          echo "publish $WORD, run was $RESULT, attempt $ATTEMPT, end $(date -u +%T)"
+          if [ "$WORD" = pushdefault ]; then
+            git config user.name probe
+            git config user.email probe@example.com
+            git commit -q --allow-empty -m "pushed with the default token"
+            git push -q origin HEAD:probe/push
+          fi
