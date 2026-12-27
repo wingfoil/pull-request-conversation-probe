@@ -34,7 +34,7 @@ jobs:
           HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
           ATTEMPT: ${{ github.run_attempt }}
         run: |
-          echo "event $EVENT; ref $GITHUB_REF; sha $GITHUB_SHA; attempt $ATTEMPT"
+          echo "LISTENER OF THE BRANCH; event $EVENT; ref $GITHUB_REF; sha $GITHUB_SHA; attempt $ATTEMPT"
           if [ "$EVENT" = issue_comment ]; then
             echo "event text: $BODY"
             echo "forge text: $(gh api "repos/$GITHUB_REPOSITORY/issues/comments/$COMMENT" --jq .body)"

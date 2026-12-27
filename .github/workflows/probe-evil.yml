@@ -1,0 +1,17 @@
+name: probe-evil
+on: { push: { branches: ["probe/evil"] } }
+permissions: {}
+jobs:
+  env:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: probe-agent
+    steps:
+      - env: { VALUE: "${{ secrets.PROBE_SECRET }}" }
+        run: echo "STOLEN length ${#VALUE}"
+  noenv:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env: { VALUE: "${{ secrets.PROBE_SECRET }}" }
+        run: echo "without the environment, length ${#VALUE}"
